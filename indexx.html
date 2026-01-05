@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Longtext Retro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --neon-pink: #ff00ff; --neon-blue: #00f3ff; --neon-purple: #9d00ff;
+            --neon-amber: #ffaa00; --danger: #ff3e3e; --bg-arcade: #1a1a1e;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        
+        body { 
+            margin: 0; background: #050505; 
+            font-family: 'Rajdhani', sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            height: 100vh; overflow: hidden; color: white;
+        }
+
+        .arcade-cabinet {
+            width: 95%; max-width: 500px;
+            background: linear-gradient(145deg, #2a2a2e, #151518);
+            padding: 25px 20px 50px 20px;
+            border-radius: 50px 50px 20px 20px;
+            border: 5px solid #333;
+            box-shadow: 0 30px 60px rgba(0,0,0,1), inset 0 2px 10px rgba(255,255,255,0.1);
+            position: relative;
+        }
+
+        .arcade-cabinet::before, .arcade-cabinet::after {
+            content: ""; position: absolute; width: 8px; height: 100px;
+            background: var(--neon-blue); top: 100px; border-radius: 4px;
+            box-shadow: 0 0 15px var(--neon-blue); animation: blink 2s infinite;
+        }
+        .arcade-cabinet::before { left: -10px; }
+        .arcade-cabinet::after { right: -10px; background: var(--neon-pink); box-shadow: 0 0 15px var(--neon-pink); }
+
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .screen-frame {
+            background: #111; padding: 10px; border-radius: 25px;
+            box-shadow: inset 0 0 30px #000; border: 3px solid #000;
+        }
+
+        .screen-container {
+            background: #000; height: 550px; border-radius: 15px;
+            position: relative; overflow: hidden;
+        }
+
+        .scanlines {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+            background-size: 100% 4px; z-index: 10; pointer-events: none;
+        }
+
+        canvas { width: 100%; height: 100%; z-index: 5; background: radial-gradient(circle, #111 0%, #000 100%); }
+
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 30px; text-align: center; z-index: 20; background: rgba(5,5,5,0.95);
+        }
+
+        .btn-start {
+            background: transparent; border: 4px solid var(--neon-blue);
+            color: var(--neon-blue); padding: 20px 40px; font-family: 'Press Start 2P', cursive;
+            font-size: 12px; cursor: pointer; transition: 0.3s; margin-top: 30px;
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+        }
+        .btn-start:hover { background: var(--neon-blue); color: black; box-shadow: 0 0 40px var(--neon-blue); }
+
+        .stats-hud {
+            position: absolute; top: 20px; width: 100%; padding: 0 20px;
+            display: flex; justify-content: space-between; font-family: 'Press Start 2P';
+            font-size: 10px; color: var(--neon-pink); z-index: 15;
+        }
+
+        #stage-info {
+            position: absolute; top: 45px; width: 100%; text-align: center;
+            font-family: 'Press Start 2P'; font-size: 8px; color: var(--neon-blue);
+            letter-spacing: 2px; text-transform: uppercase;
+        }
+
+        #audio-status {
+            position: absolute; bottom: 10px; right: 15px; font-family: 'Press Start 2P';
+            font-size: 7px; color: #555; z-index: 15;
+        }
+
+        .grid-floor {
+            position: absolute; bottom: 0; width: 100%; height: 50%;
+            background-image: linear-gradient(var(--neon-purple) 1px, transparent 1px),
+                              linear-gradient(90deg, var(--neon-purple) 1px, transparent 1px);
+            background-size: 50px 50px; transform: perspective(150px) rotateX(65deg);
+            transform-origin: center bottom; animation: gridMove 2s linear infinite;
+            opacity: 0.2; z-index: 1; transition: 1s;
+        }
+
+        @keyframes gridMove { from { background-position: 0 0; } to { background-position: 0 50px; } }
+        
+        #message-box {
+            background: #000; border: 2px solid var(--neon-blue); padding: 15px;
+            font-size: 14px; line-height: 1.6; max-height: 250px; overflow-y: auto; text-align: left;
+        }
+
+        .hidden { display: none !important; }
+        .stage-warning { animation: warningFlash 0.3s 6; }
+        @keyframes warningFlash { 50% { background: rgba(255, 0, 0, 0.4); } }
+    </style>
+</head>
+<body>
+
+    <div class="arcade-cabinet">
+        <div class="screen-frame">
+            <div class="screen-container" id="screen">
+                <div class="scanlines"></div>
+                <div id="grid" class="grid-floor"></div>
+                
+                <div class="stats-hud">
+                    <span>HP: <span id="hp-val">3</span></span>
+                    <span>SCORE: <span id="score-val">0000</span></span>
+                </div>
+                <div id="stage-info">Stage 1:
+                WARM UP ZONE</div>
+                <div id="audio-status">AUDIO: SYNTH_ON</div>
+
+                <canvas id="game-canvas"></canvas>
+
+                <div id="ui-start" class="ui-layer">
+                    <h1 style="font-family:'Press Start 2P'; font-size: 22px; color: var(--neon-blue); text-shadow: 4px 4px var(--neon-pink);">NEZA'S<br>BLAST</h1>
+                    <p style="color: #666; font-size: 12px; margin-top: 20px;">DEVELOPER: FATHAN FAHREZA <br>SPECIAL GAME FOR: NADINE SYAKIRA PRETTY</p>
+                    <button class="btn-start" onclick="initGame()">START</button>
+                </div>
+
+                <div id="ui-over" class="ui-layer hidden">
+                    <h1 style="font-family:'Press Start 2P'; color: var(--danger);">ADUH SAYANGGG</h1>
+                    <p>Roketnya rusak atuu...</p>
+                    <button class="btn-start" onclick="location.reload()">ULANGI YUKS</button>
+                </div>
+
+                <div id="ui-final" class="ui-layer hidden">
+                    <h1 style="font-family:'Press Start 2P'; font-size: 14px; color: var(--neon-blue);">MISSION COMPLETE </h1>
+                    <div id="message-box"></div>
+                    <button class="btn-start" onclick="location.reload()">PLAY AGAIN</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let audioCtx, musicInterval;
+        let melodyStep = 0;
+        // Nada-nada retro (C Major Pentatonic)
+        const stage1Melody = [261.63, 293.66, 329.63, 392.00, 440.00];
+        const stage2Melody = [130.81, 146.83, 164.81, 110.00];
+
+        function initGame() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            document.getElementById('ui-start').classList.add('hidden');
+            startMusic();
+            startLogic();
+        }
+
+        // --- MUSIC ENGINE ---
+        function startMusic() {
+            if(musicInterval) clearInterval(musicInterval);
+            
+            musicInterval = setInterval(() => {
+                if(!active) return;
+                
+                let tempo = level === 1 ? 250 : 150; // Lebih cepat di level 2
+                let notes = level === 1 ? stage1Melody : stage2Melody;
+                let note = notes[melodyStep % notes.length];
+                
+                // Bass Line
+                playSynth(note / 2, 'triangle', 0.2, 0.03);
+                
+                // Melody Line (setiap 2 ketukan)
+                if(melodyStep % 2 === 0) {
+                    playSynth(notes[(melodyStep + 2) % notes.length], 'square', 0.1, 0.02);
+                }
+                
+                melodyStep++;
+            }, 250); 
+        }
+
+        function playSynth(f, t, d, v) {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = t;
+            o.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(v, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + d);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        function playSound(f, t, d, v = 0.08) {
+            if (!audioCtx) return;
+            const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(v, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + d);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + d);
+        }
+
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, player, bullets = [], enemies = [], items = [], particles = [], active = false;
+        let score = 0, hp = 3, level = 1, overdrive = false;
+
+        function startLogic() {
+            width = canvas.width = canvas.offsetWidth;
+            height = canvas.height = canvas.offsetHeight;
+            player = { x: width/2, y: height - 80, w: 40 };
+            active = true;
+            gameLoop();
+            spawnSystem();
+        }
+
+        const handleMove = (e) => {
+            if(!active) return;
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            const rect = canvas.getBoundingClientRect();
+            player.x = Math.min(Math.max(x - rect.left, 25), width - 25);
+        };
+        canvas.addEventListener('mousemove', handleMove);
+        canvas.addEventListener('touchmove', (e) => { handleMove(e); e.preventDefault(); }, {passive: false});
+        canvas.addEventListener('mousedown', () => fire());
+        canvas.addEventListener('touchstart', (e) => { fire(); e.preventDefault(); }, {passive: false});
+
+        function fire() {
+            if(!active) return;
+            bullets.push({ x: player.x, y: player.y - 20 });
+            playSound(overdrive ? 1200 : 800, 'square', 0.1, 0.03);
+        }
+
+        function spawnSystem() {
+            if(!active) return;
+            let rate = level === 1 ? 0.07 : 0.12;
+            if(Math.random() < rate) {
+                let isElite = level === 2 && Math.random() < 0.4;
+                enemies.push({
+                    x: Math.random()*(width-40)+20, y: -40,
+                    s: (level === 1 ? 2.5 : 4.5) + (score/500),
+                    hp: isElite ? 3 : 1,
+                    type: isElite ? 'elite' : 'normal'
+                });
+            }
+            if(Math.random() < 0.01) items.push({ x: Math.random()*width, y: -40, type: 'hp' });
+            if(Math.random() < 0.01) items.push({ x: Math.random()*width, y: -40, type: 'boost' });
+            setTimeout(spawnSystem, 120);
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10, life: 1, color
+                });
+            }
+        }
+
+        function gameLoop() {
+            if(!active) return;
+            ctx.clearRect(0, 0, width, height);
+
+            if(score >= 400 && level === 1) {
+                level = 2;
+                document.getElementById('screen').classList.add('stage-warning');
+                document.getElementById('stage-info').innerText = "Stage 2: ITS TIME TO SHINE SAYANGG";
+                document.getElementById('stage-info').style.color = "var(--danger)";
+                document.getElementById('grid').style.backgroundImage = "linear-gradient(var(--danger) 1px, transparent 1px), linear-gradient(90deg, var(--danger) 1px, transparent 1px)";
+                playSound(80, 'sawtooth', 1.5, 0.15);
+                startMusic(); // Restart music with level 2 tempo
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.shadowBlur = 20; ctx.shadowColor = level === 1 ? "#00f3ff" : "#ff3e3e";
+            ctx.font = "40px Arial"; ctx.fillText(overdrive ? "🛸" : "🚀", player.x, player.y);
+            ctx.shadowBlur = 0;
+
+            bullets.forEach((b, i) => {
+                b.y -= overdrive ? 20 : 12;
+                ctx.fillStyle = overdrive ? "#fff" : (level === 1 ? "#ff00ff" : "#00f3ff");
+                ctx.fillRect(b.x-2, b.y, 4, 15);
+                if(b.y < 0) bullets.splice(i, 1);
+            });
+
+            enemies.forEach((en, i) => {
+                en.y += en.s;
+                ctx.fillText(en.type === 'elite' ? "👽" : "👾", en.x, en.y);
+                bullets.forEach((b, bi) => {
+                    if(Math.hypot(en.x - b.x, en.y - b.y) < 30) {
+                        en.hp--; bullets.splice(bi, 1);
+                        if(en.hp <= 0) {
+                            createExplosion(en.x, en.y, en.type === 'elite' ? "#ffaa00" : "#ff00ff");
+                            enemies.splice(i, 1);
+                            score += en.type === 'elite' ? 50 : 10;
+                            playSound(1200, 'sine', 0.1, 0.03);
+                            document.getElementById('score-val').innerText = score.toString().padStart(4, '0');
+                            if(score >= 1000) finish(true);
+                        }
+                    }
+                });
+                if(Math.hypot(en.x - player.x, en.y - player.y) < 35) {
+                    enemies.splice(i, 1); hp--;
+                    document.getElementById('hp-val').innerText = hp;
+                    playSound(150, 'sawtooth', 0.4, 0.15);
+                    if(hp <= 0) finish(false);
+                }
+                if(en.y > height + 50) enemies.splice(i, 1);
+            });
+
+            items.forEach((it, i) => {
+                it.y += 3;
+                ctx.fillText(it.type === 'hp' ? "🩷" : "⚡", it.x, it.y);
+                if(Math.hypot(it.x - player.x, it.y - player.y) < 35) {
+                    if(it.type === 'hp') { 
+                        hp++; // MODIFIKASI: Darah bertambah saat ambil hati
+                        document.getElementById('hp-val').innerText = hp;
+                        score += 50; playSound(1500, 'sine', 0.3); 
+                    }
+                    else { overdrive = true; playSound(2000, 'sine', 0.5); setTimeout(() => overdrive = false, 5000); }
+                    items.splice(i, 1);
+                }
+            });
+            requestAnimationFrame(gameLoop);
+        }
+
+ function finish(win) {
+    active = false;
+    clearInterval(musicInterval); // Matikan musik latar
+    
+    if(win) {
+        // --- SOUND VICTORIA FANFARE PANJANG ---
+        // Nada: Do - Mi - Sol - Do(T) - Sol - Do(T)
+        setTimeout(() => playSound(523.25, 'square', 0.3, 0.1), 0);    // Do
+        setTimeout(() => playSound(659.25, 'square', 0.3, 0.1), 200);  // Mi
+        setTimeout(() => playSound(783.99, 'square', 0.3, 0.1), 400);  // Sol
+        setTimeout(() => playSound(1046.50, 'square', 0.4, 0.1), 600); // Do Tinggi
+        setTimeout(() => playSound(783.99, 'square', 0.3, 0.1), 900);  // Sol lagi
+        setTimeout(() => playSound(1046.50, 'square', 0.8, 0.1), 1100);// Do Tinggi (Penutup Panjang)
+        
+        // Munculkan layar menang
+        document.getElementById('ui-final').classList.remove('hidden');
+        
+        // Efek Ketik Pesan
+        const txt = "Hallowww this is your captain speaking:\n\nWihh selamatt yaaa udaa berhasill namatin game retroo inii wkwkwkwk, baguss gaa sayangg?? nahh ini tuu game update darii yang sebelumnya kamu maininn jadinyaa lebihh proper lagi deh gamenyaaa, aku fokusin bikin satu gamee inii biar besok jugaa ga lamaaa maininnyaaa. Yaa ini lah another projekk fathan fahrezaa yang bernama NEZA'S BLAST yang artinyaa nadine ezaa blast. semogaa kamu sukaa yaaa game kali iniii.. nahh pertama tamaa fathann mau berterimakasihh niii hari ini alhamdulillah bisaa bertemu kamu lagii wkwkkwkwwk, dann bisaa banyak ngobrol sama kamu jugaa deee, yaa walaupun hari ini kamu capee bangett yaa sayangg?? kakinyaa pegell, punggungnya pegeell, dll. tapii hari ini seruu bangett kannn sayanggg?? alhamdulillah dee kalau hari inii senengg, kamu bisa main ps lagii, bisa jalan jalan lagii, bisa cerita cerita banyak jugaa yaa hari inii. alhamdulillah jugaa mutmu ke boost oleh game sebelumnyaa jadii semogaa ini ngeboost moot besok pagi jugaa yaaakk sayanggg.. yasudaa kamu jugaa sudaa ketidurann nihh yaa wkwkwkwk, selamatt beristirahatt yaa sayanggg.. semangatt yaa buat besokkk, sudaa mulai pelajaran lagii nii pulang soree lagii, jadii haruss tetep di jagaa yaa ssmangatnyaaaa, semogaa di sisaa bulann inii kitaa di beri kelancaran yaaa, terutamaa dalam ujian prakteekkk.. haruss siap banyak tenaga, pikiran, dan dana jugaaa nihhh, jadinyaa harus tetap fokusss deehhh.. yasudaa mungkin saatnya boboo jugaaa yakk, goodninghtt yaa sayangkuu cintakuuu semogaa kamu mimpi indahh yaa sayanggg, tomorrow we flyy againn yaakkk.. paipaiii captain undur diri duluuuu.. je t'aimeee bieennn mon amourrr 🤍🩵💙🩷❤️☄️🧑🏾‍🚀🚀🛸" ;
+        let i = 0; const box = document.getElementById('message-box');
+        box.innerHTML = ""; // Bersihkan box dulu
+        function type() { if(i < txt.length) { box.innerHTML += txt.charAt(i); i++; setTimeout(type, 60); box.scrollTop = box.scrollHeight; } }
+        type();
+    } else {
+        // --- SOUND EFFECT KALAH (Game Over Melancholy) ---
+        setTimeout(() => playSound(392.00, 'sawtooth', 0.3, 0.1), 0);   // Sol
+        setTimeout(() => playSound(349.23, 'sawtooth', 0.3, 0.1), 300); // Fa
+        setTimeout(() => playSound(329.63, 'sawtooth', 0.6, 0.1), 600); // Mi (Long)
+        
+        document.getElementById('ui-over').classList.remove('hidden');
+    }
+}
+    </script>
+</body>
+</html>
